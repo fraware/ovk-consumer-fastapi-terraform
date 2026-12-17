@@ -11,15 +11,41 @@ permissions:
   contents: read
 
 env:
-  OVK_CANDIDATE_SHA: "b9234a81ca7b3efde7a695bd09d29f3361d4b4ce"
+  OVK_CANDIDATE_SHA: "d65e04aa077d7b04a87a3ee7292c7ecdec697e70"
 
 jobs:
   assert-ovk-pin:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: fraware/open-verification-kernel
+          ref: d65e04aa077d7b04a87a3ee7292c7ecdec697e70
+          path: ovk-pin-verifier
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
-      - name: Assert exact candidate-bound OVK Action pin
-        run: python scripts/assert_ovk_pin.py --candidate-sha "$OVK_CANDIDATE_SHA"
+      - name: Install trusted YAML parser
+        run: python -I -m pip install --no-cache-dir 'PyYAML==6.0.2'
+      - name: Verify actual committed workflow pins
+        env:
+          CONSUMER_REPO: ${{ github.repository }}
+          CONSUMER_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          test "$(git -C ovk-pin-verifier rev-parse HEAD)" = "$OVK_CANDIDATE_SHA"
+          python -I -B ovk-pin-verifier/scripts/verify_consumer_workflow_pins.py \
+            --consumer-dir . --consumer-repo "$CONSUMER_REPO" \
+            --consumer-ref "$CONSUMER_REF" --candidate-sha "$OVK_CANDIDATE_SHA" \
+            --output "$RUNNER_TEMP/consumer-pin.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: committed-workflow-pin-evidence
+          path: ${{ runner.temp }}/consumer-pin.json
+          if-no-files-found: error

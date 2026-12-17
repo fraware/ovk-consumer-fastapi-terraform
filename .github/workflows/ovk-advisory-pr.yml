@@ -1,44 +1,68 @@
 name: OVK Advisory PR Path
 
-# Candidate-bound pre-publication validation for OVK v1.3.0-rc.1.
-# The Action is pinned to the exact audited candidate SHA; move to the immutable
-# release tag only after attributable publication completes.
+# Maintained-consumer development test; no publication or merge authority.
 on:
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
-  pull-requests: write
-  checks: write
-
-env:
-  OVK_PACKAGE_VERSION: "1.3.0-rc.1"
 
 jobs:
   ovk-advisory:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 2
-      - name: OVK advisory (comment + check run)
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Observe actual PR merge preview
         id: ovk
-        uses: fraware/open-verification-kernel@b9234a81ca7b3efde7a695bd09d29f3361d4b4ce
+        uses: fraware/open-verification-kernel@d65e04aa077d7b04a87a3ee7292c7ecdec697e70
         with:
           mode: advisory
           use-check: "true"
-          emit-check: "true"
-          post-comment: "true"
-      - name: Upload Action evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ovk-advisory-pr-artifacts
-          path: |
-            ovk-evidence.json
-            ovk-pr-comment.md
-            ovk-attestation.json
-            ovk-artifact-manifest.json
-            ovk-evidence-quality.json
-          if-no-files-found: ignore
+          emit-check: "false"
+          post-comment: "false"
+      - name: Assert fresh scoped evidence, not authorization
+        env:
+          LOCAL_AVAILABLE: ${{ steps.ovk.outputs.local_result_available }}
+          RECOMMENDATION: ${{ steps.ovk.outputs.recommendation }}
+          DECISION: ${{ steps.ovk.outputs.decision_state }}
+          EXIT_CODE: ${{ steps.ovk.outputs.exit_code }}
+          CHECK_EMITTED: ${{ steps.ovk.outputs.check_emitted }}
+        run: |
+          set -euo pipefail
+          test "$LOCAL_AVAILABLE" = true
+          test "$RECOMMENDATION" = require_human_review
+          test "$DECISION" = unknown
+          test "$EXIT_CODE" = 2
+          test "$CHECK_EMITTED" = false
+          python -I -B - <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          receipt = json.loads(Path("ovk-source-binding.json").read_text())
+          evidence = json.loads(Path("ovk-evidence.json").read_text())
+          assert receipt["input_comparison"] == "event_base_to_verified_merge_preview"
+          assert receipt["input_structurally_bound_to_checkout"] is True
+          assert receipt["production_reliance_authorized"] is False
+          assert receipt["independent_event_authentication"] is False
+          assert receipt["bound_into_signed_evidence_envelope"] is False
+          assert receipt["event_base_sha"] == event["pull_request"]["base"]["sha"]
+          assert receipt["event_pr_head_sha"] == event["pull_request"]["head"]["sha"]
+          assert receipt["evaluated_checkout_commit_sha"] == os.environ["GITHUB_SHA"]
+          assert evidence["subject"]["head_sha"] == os.environ["GITHUB_SHA"]
+          assert evidence["subject"]["base_sha"] == receipt["event_base_sha"]
+          diff = subprocess.check_output(["git", "--no-replace-objects", "diff",
+              "--no-ext-diff", "--no-textconv", "--binary",
+              receipt["event_base_sha"], os.environ["GITHUB_SHA"], "--"])
+          assert hashlib.sha256(diff).hexdigest() == receipt["input_diff_sha256"]
+          assert Path("ovk-advisory-pr-summary.md").is_file()
+          print("Cross-repository merge-preview observation verified:", os.environ["GITHUB_SHA"])
+          PY
+          ovk evidence-quality ovk-evidence.json

@@ -1,6 +1,8 @@
-name: OVK Strict Fixture Path
+name: OVK Strict Fixture Refusal and CLI Refutation
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
   push:
     paths:
@@ -9,29 +11,78 @@ on:
 
 permissions:
   contents: read
-  checks: write
-
-env:
-  OVK_PACKAGE_VERSION: "1.3.0-rc.1"
 
 jobs:
   ovk-strict:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: OVK strict on known-bad secrets fixture
-        id: ovk
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Strict composite Action must refuse
+        id: strict
         continue-on-error: true
-        uses: fraware/open-verification-kernel@b9234a81ca7b3efde7a695bd09d29f3361d4b4ce
+        uses: fraware/open-verification-kernel@d65e04aa077d7b04a87a3ee7292c7ecdec697e70
         with:
           mode: strict
           use-check: "true"
-          emit-check: "true"
+          emit-check: "false"
           post-comment: "false"
           changed-files: fixtures/diffs/advisory_failing.diff
-      - name: Assert strict path blocked
+      - name: Assert refusal precedes verification
+        env:
+          OUTCOME: ${{ steps.strict.outcome }}
+          LOCAL_AVAILABLE: ${{ steps.strict.outputs.local_result_available }}
+          RECOMMENDATION: ${{ steps.strict.outputs.recommendation }}
+          EXIT_CODE: ${{ steps.strict.outputs.exit_code }}
+          CHECK_EMITTED: ${{ steps.strict.outputs.check_emitted }}
         run: |
           set -euo pipefail
-          test "${{ steps.ovk.outputs.recommendation }}" = "block"
-          test "${{ steps.ovk.outcome }}" = "failure"
-          echo "Strict blocking scenario covered via exact OVK candidate SHA."
+          test "$OUTCOME" = failure
+          test "$LOCAL_AVAILABLE" = false
+          test "$RECOMMENDATION" = require_human_review
+          test "$EXIT_CODE" = 2
+          test "$CHECK_EMITTED" = false
+          test ! -f ovk-evidence.json
+          test ! -f ovk-source-binding.json
+      - name: Install exact candidate through advisory Action and verify fixture
+        id: advisory
+        uses: fraware/open-verification-kernel@d65e04aa077d7b04a87a3ee7292c7ecdec697e70
+        with:
+          mode: advisory
+          use-check: "true"
+          emit-check: "false"
+          post-comment: "false"
+          changed-files: fixtures/diffs/advisory_failing.diff
+      - name: Independently refute fixture via installed CLI
+        env:
+          LOCAL_RECOMMENDATION: ${{ steps.advisory.outputs.local_recommendation }}
+          LOCAL_AVAILABLE: ${{ steps.advisory.outputs.local_result_available }}
+          RECOMMENDATION: ${{ steps.advisory.outputs.recommendation }}
+        run: |
+          set -euo pipefail
+          test "$LOCAL_AVAILABLE" = true
+          test "$LOCAL_RECOMMENDATION" = block
+          test "$RECOMMENDATION" = require_human_review
+          python -I -B - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+          output = Path("strict-cli-evidence")
+          assert not output.exists()
+          result = subprocess.run(["ovk", "check", "--diff",
+              "fixtures/diffs/advisory_failing.diff", "--strict",
+              "--no-cache", "--output-dir", str(output)], check=False)
+          assert result.returncode == 1, result.returncode
+          evidence = json.loads((output / "ovk-evidence.json").read_text())
+          assert evidence["decision"]["merge_recommendation"] == "block"
+          subprocess.run(["ovk", "evidence-quality", str(output / "ovk-evidence.json")], check=True)
+          print("Strict CLI fixture refutation: block, exit 1")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: strict-cli-fixture-evidence
+          path: strict-cli-evidence/
+          if-no-files-found: error

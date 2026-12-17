@@ -1,10 +1,6 @@
-name: OVK Fork PR Permission Simulation
+name: OVK Reduced Permission Fixture Simulation
 
-# Dry simulation of reduced-permission fork PR semantics.
-# Uses pull_request (NOT pull_request_target) to avoid secret-exfiltration footguns.
-# A true cross-fork PR from an external fork remains a manual human step; see docs/FORK_PR.md.
-# Candidate-bound pre-publication validation pins OVK to the exact audited SHA.
-
+# Same-repository fixtures are not true external fork adoption.
 on:
   pull_request:
     branches: [main]
@@ -12,29 +8,59 @@ on:
 
 permissions:
   contents: read
-  # Intentionally omit pull-requests: write and checks: write to model fork token limits.
-
-env:
-  OVK_PACKAGE_VERSION: "1.3.0-rc.1"
 
 jobs:
   ovk-fork-sim:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fixture: advisory_passing
+            expected: allow
+          - fixture: advisory_failing
+            expected: block
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 2
-      - name: OVK advisory with reduced permissions
-        uses: fraware/open-verification-kernel@b9234a81ca7b3efde7a695bd09d29f3361d4b4ce
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Evaluate caller-selected advisory fixture
+        id: ovk
+        uses: fraware/open-verification-kernel@d65e04aa077d7b04a87a3ee7292c7ecdec697e70
         with:
           mode: advisory
           use-check: "true"
-          emit-check: "true"
-          post-comment: "true"
-          # Comment/check emission may no-op without write permissions; that is the point.
-      - name: Record reduced-permission outcome
-        if: always()
+          changed-files: fixtures/diffs/${{ matrix.fixture }}.diff
+          emit-check: "false"
+          post-comment: "false"
+      - name: Verify scoped fixture outcome and lack of relying authority
+        env:
+          EXPECTED: ${{ matrix.expected }}
+          LOCAL_RECOMMENDATION: ${{ steps.ovk.outputs.local_recommendation }}
+          LOCAL_AVAILABLE: ${{ steps.ovk.outputs.local_result_available }}
+          RECOMMENDATION: ${{ steps.ovk.outputs.recommendation }}
+          CHECK_EMITTED: ${{ steps.ovk.outputs.check_emitted }}
+          EXIT_CODE: ${{ steps.ovk.outputs.exit_code }}
         run: |
-          echo "Fork simulation: contents:read only."
-          echo "post-comment/emit-check may fail closed without write scopes."
-          echo "True external-fork PR adjudication is still required for production gate."
+          set -euo pipefail
+          test "$LOCAL_AVAILABLE" = true
+          test "$LOCAL_RECOMMENDATION" = "$EXPECTED"
+          test "$RECOMMENDATION" = require_human_review
+          test "$CHECK_EMITTED" = false
+          test "$EXIT_CODE" = 2
+          python -I -B - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          receipt = json.loads(Path("ovk-source-binding.json").read_text())
+          evidence = json.loads(Path("ovk-evidence.json").read_text())
+          assert receipt["input_comparison"] == "caller_supplied_unbound"
+          assert receipt["input_structurally_bound_to_checkout"] is False
+          assert receipt["production_reliance_authorized"] is False
+          assert evidence["decision"]["merge_recommendation"] == os.environ["EXPECTED"]
+          assert not Path("ovk-advisory-pr-summary.md").exists()
+          print("Unbound local fixture:", os.environ["EXPECTED"])
+          PY
+          ovk evidence-quality ovk-evidence.json

@@ -526,24 +526,17 @@ def scenario_generated_regression_artifact() -> dict:
 
 
 def scenario_pr_comment_and_check_run() -> dict:
-    workflows = list((ROOT / ".github" / "workflows").glob("ovk-*.yml"))
-    texts = "\n".join(p.read_text(encoding="utf-8") for p in workflows)
-    expect(
-        ('post-comment: "true"' in texts)
-        or ("post-comment: 'true'" in texts)
-        or ("post-comment: true" in texts),
-        "missing post-comment: true workflow",
-    )
-    expect(
-        ('emit-check: "true"' in texts)
-        or ("emit-check: 'true'" in texts)
-        or ("emit-check: true" in texts),
-        "missing emit-check: true workflow",
-    )
-    expect(
-        expected_action_pin() in texts,
-        f"Action pin {expected_action_pin()} missing in PR workflows",
-    )
+    """Historical scenario identifier retained; inspect disabled publication configuration."""
+    workflows = [
+        ROOT / ".github/workflows/ovk-advisory-pr.yml",
+        ROOT / ".github/workflows/ovk-fork-simulation.yml",
+        ROOT / ".github/workflows/ovk-strict-fixture.yml",
+    ]
+    for path in workflows:
+        text = path.read_text(encoding="utf-8")
+        expect('post-comment: "true"' not in text, "unexpected comment request")
+        expect('emit-check: "true"' not in text, "unexpected Check request")
+        expect(expected_action_pin() in text, "candidate Action reference missing")
     return {
         "scenario_id": "pr_comment_and_check_run",
         "intent": "pr_comment_and_check_run",
@@ -551,10 +544,7 @@ def scenario_pr_comment_and_check_run() -> dict:
         "elapsed_ms": None,
         "artifacts": [str(p) for p in workflows],
         "final_disposition": "scenario_pass",
-        "notes": (
-            f"Action workflows pin {expected_action_pin()} with post-comment and emit-check; "
-            "exercised on pull_request events."
-        ),
+        "notes": "Static publication-disabled configuration only; actual candidate execution is separate.",
     }
 
 
