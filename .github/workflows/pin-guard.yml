@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  OVK_CANDIDATE_SHA: "d65e04aa077d7b04a87a3ee7292c7ecdec697e70"
+  OVK_CANDIDATE_SHA: "6783c61625dc9a4dee75ef08dd46b7a8a22bdcf7"
 
 jobs:
   assert-ovk-pin:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: fraware/open-verification-kernel
-          ref: d65e04aa077d7b04a87a3ee7292c7ecdec697e70
+          ref: 6783c61625dc9a4dee75ef08dd46b7a8a22bdcf7
           path: ovk-pin-verifier
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065

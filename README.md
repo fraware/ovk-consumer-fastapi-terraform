@@ -7,7 +7,7 @@ This repository is **not** FormalPR-Holdout. It exercises a separate consumer in
 | Field | Value |
 |---|---|
 | Stack | FastAPI web app with Terraform infrastructure |
-| Development OVK Action pin | `fraware/open-verification-kernel@d65e04aa077d7b04a87a3ee7292c7ecdec697e70` |
+| Development OVK Action pin | `fraware/open-verification-kernel@6783c61625dc9a4dee75ef08dd46b7a8a22bdcf7` |
 | Historical wheel source commit | `a27d5720f4350c00bca34f71d991c31f5a2f38c7` |
 | Historical wheel version | `1.2.1` |
 | Cosign identity | `https://github.com/fraware/open-verification-kernel/.github/workflows/publish.yml@refs/tags/v1.2.1` |
