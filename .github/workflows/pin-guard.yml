@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -44,6 +44,48 @@ jobs:
             --consumer-dir . --consumer-repo "$CONSUMER_REPO" \
             --consumer-ref "$CONSUMER_REF" --candidate-sha "$OVK_CANDIDATE_SHA" \
             --output "$RUNNER_TEMP/consumer-pin.json"
+      - name: Install exact verifier for release-readback integration test
+        working-directory: ovk-pin-verifier
+        run: |
+          python -I -B scripts/sync_package_data.py
+          python -I -B -m pip install --no-cache-dir .
+      - name: Independently re-read consumer Git objects via GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -I -B - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import tempfile
+          from pathlib import Path
+          sys.path.insert(0, str(Path("ovk-pin-verifier").resolve()))
+          from scripts.verify_release_ledger_github import _inspect_consumer_pin_artifacts
+
+          source = Path(os.environ["RUNNER_TEMP"]) / "consumer-pin.json"
+          raw = source.read_bytes()
+          payload = json.loads(raw)
+          with tempfile.TemporaryDirectory() as folder:
+              root = Path(folder)
+              record = root / "consumer-pin-development.json"
+              record.write_bytes(raw)
+              result = _inspect_consumer_pin_artifacts({"development": root})
+              assert result["consumers"] == [payload]
+              assert result["evidence_file_sha256"][payload["consumer_repository"]] == hashlib.sha256(raw).hexdigest()
+              # Keep the actual source unchanged; deliberately corrupt only the claimed digest.
+              digest = payload["workflow_digests"][0]["sha256"]
+              payload["workflow_digests"][0]["sha256"] = ("0" if digest[0] != "0" else "1") + digest[1:]
+              record.write_text(json.dumps(payload), encoding="utf-8")
+              try:
+                  _inspect_consumer_pin_artifacts({"development": root})
+              except RuntimeError as exc:
+                  assert "digests disagree" in str(exc), exc
+              else:
+                  raise AssertionError("altered consumer pin artifact was accepted")
+              print("Live GitHub consumer readback: exact match; corrupted digest rejected")
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: committed-workflow-pin-evidence
