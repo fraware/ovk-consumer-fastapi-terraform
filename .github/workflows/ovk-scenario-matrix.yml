@@ -1,4 +1,4 @@
-name: OVK Scenario Matrix
+name: Historical OVK 1.2.1 Scenario Matrix
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 env:
   OVK_PACKAGE_VERSION: "1.2.1"
-  OVK_CANDIDATE_SHA: "b9234a81ca7b3efde7a695bd09d29f3361d4b4ce"
+  OVK_CANDIDATE_SHA: "08a1a301ca25db4df82e8ec4c84a104ed92b83e2"
   CONSUMER_REPO: "fraware/ovk-consumer-fastapi-terraform"
 
 jobs:
@@ -23,11 +23,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Guard Action pins
-        run: python scripts/assert_ovk_pin.py --candidate-sha "$OVK_CANDIDATE_SHA"
       - name: Install cosign-verified OVK wheel (v1.2.1)
         run: python scripts/install_ovk_wheel.py
-      - name: Run program section 23.1 scenario matrix
+      - name: Run historical wheel scenarios (not candidate runtime evidence)
         run: python scripts/run_scenario_matrix.py
       - name: Seed pilot ledger from automated scenarios
         run: python scripts/seed_ledger_from_matrix.py

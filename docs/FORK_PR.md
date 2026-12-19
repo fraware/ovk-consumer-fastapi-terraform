@@ -6,8 +6,8 @@
 
 - event: `pull_request` (untrusted head checkout semantics)
 - permissions: `contents: read` only
-- OVK Action pinned to `fraware/open-verification-kernel@v1.2.1`
-- `post-comment` / `emit-check` may no-op without write scopes — that is expected
+- OVK development Action pinned to `fraware/open-verification-kernel@08a1a301ca25db4df82e8ec4c84a104ed92b83e2`
+- `post-comment` and `emit-check` are false; scoped fixture decisions are checked separately from unknown source authorization
 
 ## What we deliberately do not do
 
