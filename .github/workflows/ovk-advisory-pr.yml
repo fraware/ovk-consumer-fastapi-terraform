@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - name: Observe actual PR merge preview
         id: ovk
-        uses: fraware/open-verification-kernel@a60514b3d69637db4f404c6675d9fe472427d995
+        uses: fraware/open-verification-kernel@08a1a301ca25db4df82e8ec4c84a104ed92b83e2
         with:
           mode: advisory
           use-check: "true"

@@ -24,7 +24,7 @@ jobs:
       - name: Strict composite Action must refuse
         id: strict
         continue-on-error: true
-        uses: fraware/open-verification-kernel@a60514b3d69637db4f404c6675d9fe472427d995
+        uses: fraware/open-verification-kernel@08a1a301ca25db4df82e8ec4c84a104ed92b83e2
         with:
           mode: strict
           use-check: "true"
@@ -49,7 +49,7 @@ jobs:
           test ! -f ovk-source-binding.json
       - name: Install exact candidate through advisory Action and verify fixture
         id: advisory
-        uses: fraware/open-verification-kernel@a60514b3d69637db4f404c6675d9fe472427d995
+        uses: fraware/open-verification-kernel@08a1a301ca25db4df82e8ec4c84a104ed92b83e2
         with:
           mode: advisory
           use-check: "true"
